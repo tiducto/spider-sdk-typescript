@@ -150,6 +150,24 @@ export interface TripUpdate {
   readonly modifications: readonly TripModification[];
   /** The vehicle the update names running this run; null when it names none, as before a vehicle is on the run. */
   readonly vehicle: TripVehicle | null;
+  /** Where the run's vehicle is along the trip, as Spider measures it from the vehicle's positions; null while Spider doesn't track the run. */
+  readonly progress: TripProgress | null;
+}
+
+/**
+ * A trip run's progress along its stops, measured by Spider from its vehicle's positions. The stops before
+ * `stopSequence` have been left, and so has that stop when `departed` is true: their stop-time updates carry the times
+ * measured there, or `NO_DATA` when none was, never a prediction. The stops after it are ahead.
+ */
+export interface TripProgress {
+  /** GTFS `stop_sequence` of the stop the vehicle is at, or last left: the routing trip's `stopPosition`. */
+  readonly stopSequence: number;
+  /** False while the vehicle is at that stop, true once it has left it for the next. */
+  readonly departed: boolean;
+  /** How far the vehicle is from that stop to the next along the trip's path, 0 to 1; 0 while not departed; null when the path doesn't place both stops. */
+  readonly fraction: number | null;
+  /** When the vehicle position the progress is measured from was taken. */
+  readonly timestampEpochMs: number;
 }
 
 /** Result of {@link SpiderRealtime.tripUpdates}: the trip updates for one service date, and the `missing` trip ids with none. Look one up with {@link tripUpdateFor}. */
@@ -384,6 +402,16 @@ function mapTripUpdate(u: TripUpdateDtoWire): TripUpdate {
     stopTimeUpdates: u.stopTimeUpdates.map(mapStopTimeUpdate),
     modifications: (u.modifications ?? []).map(mapTripModification),
     vehicle: u.vehicle !== undefined ? mapTripUpdateVehicle(u.vehicle) : null,
+    progress: u.progress !== undefined ? mapTripProgress(u.progress) : null,
+  };
+}
+
+function mapTripProgress(p: TripProgressDtoWire): TripProgress {
+  return {
+    stopSequence: p.stopSequence,
+    departed: p.departed,
+    fraction: p.fraction ?? null,
+    timestampEpochMs: p.timestamp * 1000,
   };
 }
 
@@ -556,6 +584,14 @@ interface TripUpdateDtoWire {
   stopTimeUpdates: StopTimeUpdateDtoWire[];
   modifications?: TripModificationDtoWire[];
   vehicle?: TripUpdateVehicleDtoWire;
+  progress?: TripProgressDtoWire;
+}
+
+interface TripProgressDtoWire {
+  stopSequence: number;
+  departed: boolean;
+  fraction?: number;
+  timestamp: number;
 }
 
 interface TripUpdateVehicleDtoWire {
