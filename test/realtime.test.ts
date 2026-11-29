@@ -453,6 +453,29 @@ test('a trip update maps its vehicle as TripVehicle, a partial one with nulls, a
   ]);
 });
 
+test('a trip update maps its progress, a fraction left out as null, and none as null', async () => {
+  const mock = mockFetch({
+    json: {
+      serviceDate: '2026-07-19',
+      tripUpdates: [
+        { tripId: '1:T1', stopTimeUpdates: [], progress: { stopSequence: 5, departed: true, fraction: 0.4, timestamp: 1790056790 } },
+        { tripId: '1:T2', stopTimeUpdates: [], progress: { stopSequence: 1, departed: false, timestamp: 1790056800 } },
+        { tripId: '1:T3', stopTimeUpdates: [] },
+      ],
+      missing: [],
+    },
+  });
+  const client = new SpiderClient('https://x', 'k', { fetch: mock.fetch });
+  const result = await client.realtime.tripUpdates('2026-07-19', ['1:T1', '1:T2', '1:T3']);
+
+  if (!result.isSuccess) throw new Error(result.error.code);
+  assert.deepEqual(result.data.tripUpdates.map((u) => u.progress), [
+    { stopSequence: 5, departed: true, fraction: 0.4, timestampEpochMs: 1790056790000 },
+    { stopSequence: 1, departed: false, fraction: null, timestampEpochMs: 1790056800000 },
+    null,
+  ]);
+});
+
 test('tripUpdateFor finds a trip, picks a frequency run by start time compared as a time, and is null otherwise', async () => {
   const mock = mockFetch({ json: TRIP_UPDATES_RESPONSE });
   const client = new SpiderClient('https://x', 'k', { fetch: mock.fetch });

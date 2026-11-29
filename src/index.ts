@@ -52,6 +52,7 @@ export type {
   TripDelays,
   TripUpdate,
   TripUpdates,
+  TripProgress,
   TripModification,
   ReplacementStop,
   StopSelector,
