@@ -88,6 +88,7 @@ test('realtime wire types match realtime-openapi', () => {
     ['TripUpdate', 'TripUpdateDtoWire'],
     ['TripUpdateVehicle', 'TripUpdateVehicleDtoWire'],
     ['TripProgress', 'TripProgressDtoWire'],
+    ['TripMeasurement', 'TripMeasurementDtoWire'],
     ['TripModification', 'TripModificationDtoWire'],
     ['ReplacementStop', 'ReplacementStopDtoWire'],
     ['StopSelector', 'StopSelectorDtoWire'],

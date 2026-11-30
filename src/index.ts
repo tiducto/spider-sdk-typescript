@@ -14,6 +14,7 @@ export type {
   InputField,
   Reliability,
   PlaceType,
+  TripProgressType,
 } from './enums.ts';
 export { SpiderRouting } from './routing.ts';
 export type {
@@ -53,6 +54,7 @@ export type {
   TripUpdate,
   TripUpdates,
   TripProgress,
+  TripMeasurement,
   TripModification,
   ReplacementStop,
   StopSelector,
