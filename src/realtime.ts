@@ -5,8 +5,8 @@ import { failure, success } from './result.ts';
 import type { SpiderError } from './errors.ts';
 import { badRequest, httpFailure, limitRefusal, toSpiderError } from './errors.ts';
 import { invalidServiceDate, invalidStartTime, sameGtfsTime, startTimeOrUndefined } from './serviceDate.ts';
-import type { OccupancyStatus, WheelchairBoarding } from './enums.ts';
-import { occupancyFromWire, vehicleWheelchairFromWire } from './enums.ts';
+import type { OccupancyStatus, TripProgressType, WheelchairBoarding } from './enums.ts';
+import { occupancyFromWire, tripProgressTypeFromWire, vehicleWheelchairFromWire } from './enums.ts';
 import type { LatLon, TripVehicle } from './routing.ts';
 import { decodePolyline } from './polyline.ts';
 
@@ -150,23 +150,42 @@ export interface TripUpdate {
   readonly modifications: readonly TripModification[];
   /** The vehicle the update names running this run; null when it names none, as before a vehicle is on the run. */
   readonly vehicle: TripVehicle | null;
-  /** Where the run's vehicle is along the trip, as Spider measures it from the vehicle's positions; null while Spider doesn't track the run. */
+  /** Where the run's vehicle is along the trip, measured or estimated by Spider; null while the run is quiet or before it starts. */
   readonly progress: TripProgress | null;
 }
 
 /**
- * A trip run's progress along its stops, measured by Spider from its vehicle's positions. The stops before
- * `stopSequence` have been left, and so has that stop when `departed` is true: their stop-time updates carry the times
- * measured there, or `NO_DATA` when none was, never a prediction. The stops after it are ahead.
+ * Where a trip run's vehicle is along its stops at `timestampEpochMs`. `MEASURED` is Spider's latest measurement of
+ * the vehicle's position on the trip's path; `ESTIMATED` places the vehicle on the run's forecast times, so it keeps
+ * moving between positions. An estimate starts from `lastMeasured` and never goes back behind it. The stops before
+ * `lastMeasured.stopSequence` have been left, and so has that stop once the vehicle departed it: their stop-time
+ * updates carry the times measured there, or `NO_DATA` when none was, never a prediction. The stops after it are
+ * ahead.
  */
 export interface TripProgress {
+  /** `MEASURED`: the latest measured position, at most one cache window old. `ESTIMATED`: placed on the run's forecast times. */
+  readonly type: TripProgressType;
   /** GTFS `stop_sequence` of the stop the vehicle is at, or last left: the routing trip's `stopPosition`. */
   readonly stopSequence: number;
   /** False while the vehicle is at that stop, true once it has left it for the next. */
   readonly departed: boolean;
-  /** How far the vehicle is from that stop to the next along the trip's path, 0 to 1; 0 while not departed; null when the path doesn't place both stops. */
+  /**
+   * How far the vehicle is from that stop to the next, 0 to 1: by distance along the path when measured, by the share
+   * of the hop's forecast time elapsed when estimated. 0 while not departed; null when the path doesn't place both
+   * stops.
+   */
   readonly fraction: number | null;
-  /** When the vehicle position the progress is measured from was taken. */
+  /** When the progress is for: the measured position's time, or the time of the estimate. */
+  readonly timestampEpochMs: number;
+  /** Spider's latest measurement of the run, however old; null when Spider has never measured it, so it is estimated from the producer's trip update alone. */
+  readonly lastMeasured: TripMeasurement | null;
+}
+
+/** A vehicle position Spider measured on its run's path. */
+export interface TripMeasurement {
+  /** GTFS `stop_sequence` of the stop the vehicle was at, or had last left. */
+  readonly stopSequence: number;
+  /** When the position was taken. */
   readonly timestampEpochMs: number;
 }
 
@@ -408,10 +427,14 @@ function mapTripUpdate(u: TripUpdateDtoWire): TripUpdate {
 
 function mapTripProgress(p: TripProgressDtoWire): TripProgress {
   return {
+    type: tripProgressTypeFromWire(p.type),
     stopSequence: p.stopSequence,
     departed: p.departed,
     fraction: p.fraction ?? null,
     timestampEpochMs: p.timestamp * 1000,
+    lastMeasured: p.lastMeasured !== null
+      ? { stopSequence: p.lastMeasured.stopSequence, timestampEpochMs: p.lastMeasured.timestamp * 1000 }
+      : null,
   };
 }
 
@@ -492,7 +515,7 @@ function mapAlert(a: AlertDtoWire): ServiceAlert {
   };
 }
 
-// The realtime surface omits a member it has no value for, never sends null.
+// The realtime surface omits a member it has no value for, never sends null, except `TripProgress.lastMeasured`.
 interface FreshnessWire {
   feedTimestamp?: number;
   staleSeconds?: number;
@@ -588,9 +611,16 @@ interface TripUpdateDtoWire {
 }
 
 interface TripProgressDtoWire {
+  type: string;
   stopSequence: number;
   departed: boolean;
   fraction?: number;
+  timestamp: number;
+  lastMeasured: TripMeasurementDtoWire | null;
+}
+
+interface TripMeasurementDtoWire {
+  stopSequence: number;
   timestamp: number;
 }
 

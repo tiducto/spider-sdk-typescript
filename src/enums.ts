@@ -69,6 +69,12 @@ export type InputField = 'DATE_TIME' | 'FROM' | 'TO' | 'VIA' | 'UNKNOWN';
  */
 export type PlaceType = 'STOP' | 'ADDRESS' | 'PLACE' | 'POI' | 'UNKNOWN';
 
+/**
+ * How a trip run's progress is known: `MEASURED` from the vehicle's latest position, `ESTIMATED` by placing the
+ * vehicle on the run's forecast times. A kind this SDK version doesn't know is `UNKNOWN`.
+ */
+export type TripProgressType = 'MEASURED' | 'ESTIMATED' | 'UNKNOWN';
+
 /** Delay level, for planning (`plan`) and for `typicalDelaySeconds` (`departures`, `trip`): the p50 (`STANDARD`), p70 (`SAFE`) or p90 (`VERY_SAFE`) of the trip's recorded delay. */
 export type Reliability = 'STANDARD' | 'SAFE' | 'VERY_SAFE';
 
@@ -101,6 +107,8 @@ const ROUTING_ERROR_CODES: Known<RoutingErrorCode> = {
 
 const PLACE_TYPES: Known<PlaceType> = { STOP: true, ADDRESS: true, PLACE: true, POI: true };
 
+const TRIP_PROGRESS_TYPES: Known<TripProgressType> = { MEASURED: true, ESTIMATED: true };
+
 const INPUT_FIELDS: Known<InputField> = { DATE_TIME: true, FROM: true, TO: true, VIA: true };
 
 function decode<T extends string>(known: Known<T>, raw: string): T {
@@ -132,6 +140,11 @@ export function routingErrorCodeFromWire(raw: string | null | undefined): Routin
 /** The places surface spells its types in lower case (`stop`, `poi`). */
 export function placeTypeFromWire(raw: string): PlaceType {
   return decode(PLACE_TYPES, raw.toUpperCase());
+}
+
+/** The realtime surface spells progress types in lower case (`measured`, `estimated`). */
+export function tripProgressTypeFromWire(raw: string): TripProgressType {
+  return decode(TRIP_PROGRESS_TYPES, raw.toUpperCase());
 }
 
 export function inputFieldFromWire(raw: string | null | undefined): InputField | null {
