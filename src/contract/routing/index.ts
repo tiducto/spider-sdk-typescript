@@ -13,6 +13,7 @@ export type { InputField } from './InputField.ts';
 export type { Itinerary } from './Itinerary.ts';
 export type { Leg } from './Leg.ts';
 export type { LegTime } from './LegTime.ts';
+export type { LevelEstimate } from './LevelEstimate.ts';
 export type { Mode } from './Mode.ts';
 export type { ParentStation } from './ParentStation.ts';
 export type { PickupDropoffType } from './PickupDropoffType.ts';
