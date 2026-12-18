@@ -11,7 +11,7 @@ export interface DeparturesRequest {
   startTime?: number;
   /** Seconds after `startTime` the departures cover: 1 to 86400 (24 hours); rejected, never clamped. */
   timeRange: number;
-  /** The level `typicalDelay` is given at; the times do not depend on it. Omitted or null, `typicalDelay` is null. A value outside `Reliability` is a 400 `reliability is invalid`. */
+  /** The level `typicalArrivalDelay`, `typicalDepartureDelay`, `levelArrival` and `levelDeparture` are given at; the scheduled and realtime times do not depend on it. Omitted or null, all four are null. A value outside `Reliability` is a 400 `reliability is invalid`. */
   reliability?: Reliability;
   /** Modes left out of the departures: a departure whose route's `mode` is listed gives no row. They are left out before `numberOfDepartures` counts, so the response holds up to `numberOfDepartures` rows of the other modes within `timeRange`. Absent or empty leaves out nothing. A value outside `TransitMode` is a 400 `excludeModes is invalid`. */
   excludeModes?: TransitMode[];
