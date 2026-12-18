@@ -30,6 +30,7 @@ const PLAN_RESPONSE = {
           },
           typicalArrivalDelay: 90,
           typicalDepartureDelay: -30,
+          typicalStartArrivalDelay: 40,
           realtimeState: 'UPDATED',
           realTime: true,
           serviceDate: '2026-07-20',
@@ -135,6 +136,7 @@ test('plan POSTs the REST body to /routing/v1/plan and maps the route', async ()
   assert.equal(leg.serviceDate, '2026-07-20');
   assert.equal(leg.typicalArrivalDelaySeconds, 90);
   assert.equal(leg.typicalDepartureDelaySeconds, -30);
+  assert.equal(leg.typicalStartArrivalDelaySeconds, 40);
   assert.equal(leg.startLevel, '2026-07-20T08:01:30Z');
   assert.equal(leg.startLevelDelaySeconds, -30);
   assert.equal(leg.endLevel, '2026-07-20T08:18:30Z');
@@ -205,6 +207,7 @@ test('a walk leg maps its null route, trip, stops, estimates and typical delay t
     end: { scheduledTime: '2026-07-20T08:00:00Z', estimated: null, level: null },
     typicalArrivalDelay: null,
     typicalDepartureDelay: null,
+    typicalStartArrivalDelay: null,
     realtimeState: 'SCHEDULED',
     realTime: false,
     serviceDate: null,
@@ -230,6 +233,7 @@ test('a walk leg maps its null route, trip, stops, estimates and typical delay t
   assert.equal(leg.mode, 'WALK');
   assert.equal(leg.typicalArrivalDelaySeconds, null);
   assert.equal(leg.typicalDepartureDelaySeconds, null);
+  assert.equal(leg.typicalStartArrivalDelaySeconds, null);
   assert.equal(leg.startLevel, null);
   assert.equal(leg.endLevel, null);
   assert.equal(leg.startLevelDelaySeconds, null);
