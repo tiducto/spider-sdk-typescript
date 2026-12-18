@@ -92,8 +92,18 @@ export interface Leg {
   readonly startDelaySeconds: number | null;
   /** Arrival schedule deviation in seconds (positive = late), when known; otherwise null. */
   readonly endDelaySeconds: number | null;
-  /** Typical delay in seconds planned onto this leg's arrival at the requested `reliability`; null when none was requested or there is no history. */
+  /** Departure at the requested `reliability` (ISO time): the time to be at the stop by. Null when none was requested, on a walk leg, or for a live trip without a level prediction. */
+  readonly startLevel: string | null;
+  /** Arrival at the requested `reliability` (ISO time); null as for {@link startLevel}. */
+  readonly endLevel: string | null;
+  /** {@link startLevel}'s deviation from the schedule in seconds (negative = early); null when it is null. */
+  readonly startLevelDelaySeconds: number | null;
+  /** {@link endLevel}'s deviation from the schedule in seconds (positive = late); null when it is null. */
+  readonly endLevelDelaySeconds: number | null;
+  /** Typical delay in seconds planned onto this leg's arrival at the requested `reliability`; null when none was requested, the trip has live realtime, or there is no history. */
   readonly typicalArrivalDelaySeconds: number | null;
+  /** Typical departure delay in seconds at the boarding stop at the requested `reliability`, never above 0 (early); null as for {@link typicalArrivalDelaySeconds}. */
+  readonly typicalDepartureDelaySeconds: number | null;
   readonly isRealtime: boolean;
   /** The realtime state of the leg's trip; `SCHEDULED` on a walk leg. */
   readonly realtimeState: RealtimeState;
@@ -223,8 +233,14 @@ export interface Departure {
   readonly realtimeTimeEpochMs: number;
   readonly isRealtime: boolean;
   readonly realtimeState: RealtimeState;
-  /** Typical delay in seconds at this stop at the requested `reliability`; null when no reliability is passed, the trip has live realtime, or there is no history. */
-  readonly typicalDelaySeconds: number | null;
+  /** Typical arrival delay in seconds at this stop at the requested `reliability`, never below 0; null when no reliability is passed, the trip has live realtime, or there is no history. */
+  readonly typicalArrivalDelaySeconds: number | null;
+  /** Typical departure delay in seconds at this stop at the requested `reliability`, never above 0 (early); null as for `typicalArrivalDelaySeconds`. */
+  readonly typicalDepartureDelaySeconds: number | null;
+  /** Arrival at the requested `reliability`, never earlier than the realtime arrival. Null when no reliability is passed, the trip is canceled, or a live trip has passed the stop or has no level prediction. */
+  readonly levelArrivalEpochMs: number | null;
+  /** Departure at the requested `reliability`: the time to be at the stop by, never later than the realtime departure. Null as for `levelArrivalEpochMs`. */
+  readonly levelDepartureEpochMs: number | null;
   readonly headsign: string | null;
   readonly tripGtfsId: string;
   /** GTFS service date the trip runs on (ISO `YYYY-MM-DD`) — pass it to {@link SpiderRouting.trip}, {@link SpiderRouting.estimatedDelays} and realtime `tripUpdates` and `vehicles`. */
@@ -261,8 +277,14 @@ export interface TripStop {
   readonly realtimeArrivalEpochMs: number;
   readonly realtimeDepartureEpochMs: number;
   readonly isRealtime: boolean;
-  /** Typical delay in seconds at this stop at the requested `reliability`; null when no reliability is passed, the trip has live realtime, or there is no history. */
-  readonly typicalDelaySeconds: number | null;
+  /** Typical arrival delay in seconds at this stop at the requested `reliability`, never below 0; null when no reliability is passed, the trip has live realtime, or there is no history. */
+  readonly typicalArrivalDelaySeconds: number | null;
+  /** Typical departure delay in seconds at this stop at the requested `reliability`, never above 0 (early); null as for `typicalArrivalDelaySeconds`. */
+  readonly typicalDepartureDelaySeconds: number | null;
+  /** Arrival at the requested `reliability`, never earlier than the realtime arrival. Null when no reliability is passed, the trip is canceled, or a live trip has passed the stop or has no level prediction. */
+  readonly levelArrivalEpochMs: number | null;
+  /** Departure at the requested `reliability`: the time to be at the stop by, never later than the realtime departure. Null as for `levelArrivalEpochMs`. */
+  readonly levelDepartureEpochMs: number | null;
   readonly wheelchairBoarding: WheelchairBoarding | null;
   readonly platformCode: string | null;
   readonly zoneId: string | null;
@@ -317,15 +339,23 @@ export interface TripDetails {
 }
 
 /**
- * Result of {@link SpiderRouting.estimatedDelays}: one stop's delay history, in seconds, per {@link Reliability} level.
- * History only, so live realtime never changes them, and they are present for a live trip whose `typicalDelaySeconds`
- * is null. For a trip without live realtime they equal {@link SpiderRouting.trip}'s `typicalDelaySeconds` at that
- * level wherever that is not null. A level with no shift is 0.
+ * Result of {@link SpiderRouting.estimatedDelays}: one stop's delay history per {@link Reliability} level.
+ * History only, so live realtime never changes them, and they are present for a live trip whose typical delays
+ * are null. For a trip without live realtime they equal {@link SpiderRouting.trip}'s `typicalArrivalDelaySeconds`
+ * and `typicalDepartureDelaySeconds` at that level wherever those are not null.
  */
 export interface EstimatedDelays {
-  readonly standardSeconds: number;
-  readonly safeSeconds: number;
-  readonly verySafeSeconds: number;
+  readonly standard: LevelDelays;
+  readonly safe: LevelDelays;
+  readonly verySafe: LevelDelays;
+}
+
+/** One {@link Reliability} level of {@link EstimatedDelays}, in seconds. */
+export interface LevelDelays {
+  /** How late the trip arrives at the stop at this level; never below 0, 0 with no shift. */
+  readonly arrivalDelaySeconds: number;
+  /** How early the trip departs the stop at this level, from the scheduled departure; never above 0. Null when the history has no early side at the stop. */
+  readonly departureDelaySeconds: number | null;
 }
 
 export interface PlanOptions {
@@ -349,7 +379,7 @@ export interface PlanOptions {
    * as not wheelchair accessible. The feed's accessibility data limits what this guarantees.
    */
   readonly wheelchairAccessible?: boolean;
-  /** Plan arrivals with typical delays at this level. Undefined = plan on the timetable. */
+  /** Plan at this level: arrivals at its late side, and only trips whose level departure the rider makes. Undefined = plan on the timetable. */
   readonly reliability?: Reliability;
   /**
    * Never ride these transit modes; every other mode stays usable, including one the API adds later.
@@ -424,7 +454,7 @@ export interface PlanStreamRequestOptions {
   readonly allowedTransitModes?: readonly TransitMode[];
   readonly maxTransfers?: number;
   readonly wheelchairAccessible?: boolean;
-  /** Plan arrivals with typical delays at this level. Undefined = plan on the timetable. */
+  /** Plan at this level: arrivals at its late side, and only trips whose level departure the rider makes. Undefined = plan on the timetable. */
   readonly reliability?: Reliability;
   /**
    * Soft floor: the sweep keeps going until at least this many itineraries are found. From 1 up to the
@@ -449,7 +479,7 @@ export interface DeparturesOptions {
   readonly startTime?: number | Date;
   /** How far ahead to look, in seconds: above 0, up to 86400 (24 h, the default). */
   readonly timeRangeSeconds?: number;
-  /** The level {@link Departure.typicalDelaySeconds} is given at. Undefined = none, and it is null. */
+  /** The level the departures' typical delays and level times are given at. Undefined = none, and they are null. */
   readonly reliability?: Reliability;
   /**
    * Leave out departures of these modes. The API drops them before it counts `numberOfDepartures`, so the board,
@@ -731,8 +761,8 @@ export class SpiderRouting {
 
   /**
    * One trip run: the trip on one service date (ISO `YYYY-MM-DD`, a {@link Leg.serviceDate} or
-   * {@link Departure.serviceDate}). `reliability` is the level {@link TripStop.typicalDelaySeconds} is given at;
-   * undefined = none, and it is null. `startTime` picks the run of a frequency-based trip by its start time, a GTFS
+   * {@link Departure.serviceDate}). `reliability` is the level the stops' typical delays and level times are given
+   * at; undefined = none, and they are null. `startTime` picks the run of a frequency-based trip by its start time, a GTFS
    * time `H:MM:SS` or `HH:MM:SS` (the realtime `startTime`); undefined or empty = the trip's first
    * run on `serviceDate`, and a time no run starts at is an unknown trip (`not_found`). A malformed date or start time
    * fails as `bad_request` without a request.
@@ -1115,6 +1145,8 @@ function mapItinerary(node: ItineraryWire): Itinerary {
 function mapLeg(leg: LegWire): Leg {
   const startEstimated = leg.start.estimated;
   const endEstimated = leg.end.estimated;
+  const startLevel = leg.start.level;
+  const endLevel = leg.end.level;
   const fromStop = leg.from.stop;
   const toStop = leg.to.stop;
   const route = leg.route;
@@ -1127,7 +1159,12 @@ function mapLeg(leg: LegWire): Leg {
     endEstimated: endEstimated?.time ?? null,
     startDelaySeconds: durationSecondsFromWire(startEstimated?.delay),
     endDelaySeconds: durationSecondsFromWire(endEstimated?.delay),
+    startLevel: startLevel?.time ?? null,
+    endLevel: endLevel?.time ?? null,
+    startLevelDelaySeconds: durationSecondsFromWire(startLevel?.delay),
+    endLevelDelaySeconds: durationSecondsFromWire(endLevel?.delay),
     typicalArrivalDelaySeconds: leg.typicalArrivalDelay ?? null,
+    typicalDepartureDelaySeconds: leg.typicalDepartureDelay ?? null,
     isRealtime: leg.realTime,
     realtimeState: realtimeStateFromWire(leg.realtimeState),
     serviceDate: leg.serviceDate ?? null,
@@ -1198,7 +1235,10 @@ function mapDepartures(stop: DepartureBoard): Departure[] {
       realtimeTimeEpochMs: (st.serviceDay + st.realtimeDeparture) * 1000,
       isRealtime: st.realtime,
       realtimeState: realtimeStateFromWire(st.realtimeState),
-      typicalDelaySeconds: st.typicalDelay ?? null,
+      typicalArrivalDelaySeconds: st.typicalArrivalDelay ?? null,
+      typicalDepartureDelaySeconds: st.typicalDepartureDelay ?? null,
+      levelArrivalEpochMs: st.levelArrival != null ? (st.serviceDay + st.levelArrival) * 1000 : null,
+      levelDepartureEpochMs: st.levelDeparture != null ? (st.serviceDay + st.levelDeparture) * 1000 : null,
       headsign: st.headsign ?? null,
       tripGtfsId: st.trip.gtfsId,
       serviceDate: st.serviceDate,
@@ -1234,7 +1274,10 @@ function mapTrip(trip: TripTimetable, serviceDate: string): TripDetails {
       realtimeArrivalEpochMs: at(st.realtimeArrival),
       realtimeDepartureEpochMs: at(st.realtimeDeparture),
       isRealtime: st.realtime,
-      typicalDelaySeconds: st.typicalDelay ?? null,
+      typicalArrivalDelaySeconds: st.typicalArrivalDelay ?? null,
+      typicalDepartureDelaySeconds: st.typicalDepartureDelay ?? null,
+      levelArrivalEpochMs: st.levelArrival != null ? at(st.levelArrival) : null,
+      levelDepartureEpochMs: st.levelDeparture != null ? at(st.levelDeparture) : null,
       wheelchairBoarding: wheelchairFromWire(s.wheelchairBoarding),
       platformCode: s.platformCode ?? null,
       zoneId: s.zoneId ?? null,
@@ -1268,10 +1311,14 @@ function mapTrip(trip: TripTimetable, serviceDate: string): TripDetails {
 function mapEstimatedDelays(dto: EstimatedDelaysResponse): EstimatedDelays | null {
   const entries: unknown = dto.estimatedDelays;
   if (entries === null) return null;
-  const at = (level: Reliability): number => {
-    const delay = Array.isArray(entries) ? (entries as EstimatedDelay[]).find((e) => e?.reliability === level)?.delay : undefined;
-    if (typeof delay !== 'number') throw new DecodingError(`failed to decode GET ${ESTIMATED_DELAYS_PATH}: no ${level} delay`);
-    return delay;
+  const at = (level: Reliability): LevelDelays => {
+    const entry = Array.isArray(entries) ? (entries as EstimatedDelay[]).find((e) => e?.reliability === level) : undefined;
+    const arrival = entry?.arrivalDelay;
+    const departure = entry?.departureDelay ?? null;
+    if (typeof arrival !== 'number' || (departure !== null && typeof departure !== 'number')) {
+      throw new DecodingError(`failed to decode GET ${ESTIMATED_DELAYS_PATH}: no ${level} delay`);
+    }
+    return { arrivalDelaySeconds: arrival, departureDelaySeconds: departure };
   };
-  return { standardSeconds: at('STANDARD'), safeSeconds: at('SAFE'), verySafeSeconds: at('VERY_SAFE') };
+  return { standard: at('STANDARD'), safe: at('SAFE'), verySafe: at('VERY_SAFE') };
 }

@@ -18,9 +18,18 @@ const PLAN_RESPONSE = {
       legs: [
         {
           mode: 'TRAM',
-          start: { scheduledTime: '2026-07-20T08:00:00Z', estimated: { time: '2026-07-20T08:02:00Z', delay: 'PT120S' } },
-          end: { scheduledTime: '2026-07-20T08:15:00Z', estimated: { time: '2026-07-20T08:16:00Z', delay: 'PT60S' } },
+          start: {
+            scheduledTime: '2026-07-20T08:00:00Z',
+            estimated: { time: '2026-07-20T08:02:00Z', delay: 'PT120S' },
+            level: { time: '2026-07-20T08:01:30Z', delay: '-PT30S' },
+          },
+          end: {
+            scheduledTime: '2026-07-20T08:15:00Z',
+            estimated: { time: '2026-07-20T08:16:00Z', delay: 'PT60S' },
+            level: { time: '2026-07-20T08:18:30Z', delay: 'PT3M30S' },
+          },
           typicalArrivalDelay: 90,
+          typicalDepartureDelay: -30,
           realtimeState: 'UPDATED',
           realTime: true,
           serviceDate: '2026-07-20',
@@ -125,6 +134,11 @@ test('plan POSTs the REST body to /routing/v1/plan and maps the route', async ()
   assert.equal(leg.startEstimated, '2026-07-20T08:02:00Z');
   assert.equal(leg.serviceDate, '2026-07-20');
   assert.equal(leg.typicalArrivalDelaySeconds, 90);
+  assert.equal(leg.typicalDepartureDelaySeconds, -30);
+  assert.equal(leg.startLevel, '2026-07-20T08:01:30Z');
+  assert.equal(leg.startLevelDelaySeconds, -30);
+  assert.equal(leg.endLevel, '2026-07-20T08:18:30Z');
+  assert.equal(leg.endLevelDelaySeconds, 210);
   assert.equal(leg.interlineWithPreviousLeg, true);
   assert.equal(leg.pickupType, 'SCHEDULED');
   assert.equal(leg.dropoffType, 'COORDINATE_WITH_DRIVER');
@@ -187,9 +201,10 @@ test('a walk leg maps its null route, trip, stops, estimates and typical delay t
   const response = structuredClone(PLAN_RESPONSE) as unknown as { itineraries: { legs: Record<string, unknown>[] }[] };
   response.itineraries[0].legs = [{
     mode: 'WALK',
-    start: { scheduledTime: '2026-07-20T07:55:00Z', estimated: null },
-    end: { scheduledTime: '2026-07-20T08:00:00Z', estimated: null },
+    start: { scheduledTime: '2026-07-20T07:55:00Z', estimated: null, level: null },
+    end: { scheduledTime: '2026-07-20T08:00:00Z', estimated: null, level: null },
     typicalArrivalDelay: null,
+    typicalDepartureDelay: null,
     realtimeState: 'SCHEDULED',
     realTime: false,
     serviceDate: null,
@@ -214,6 +229,11 @@ test('a walk leg maps its null route, trip, stops, estimates and typical delay t
   const leg = result.data.edges[0].itinerary.legs[0];
   assert.equal(leg.mode, 'WALK');
   assert.equal(leg.typicalArrivalDelaySeconds, null);
+  assert.equal(leg.typicalDepartureDelaySeconds, null);
+  assert.equal(leg.startLevel, null);
+  assert.equal(leg.endLevel, null);
+  assert.equal(leg.startLevelDelaySeconds, null);
+  assert.equal(leg.endLevelDelaySeconds, null);
   assert.equal(leg.interlineWithPreviousLeg, false);
   assert.equal(leg.pickupType, 'SCHEDULED');
   assert.equal(leg.dropoffType, 'SCHEDULED');
@@ -299,7 +319,10 @@ function departureRow(overrides: Record<string, unknown>): Record<string, unknow
     realtimeDeparture: 60,
     realtime: false,
     realtimeState: 'SCHEDULED',
-    typicalDelay: null,
+    typicalArrivalDelay: null,
+    typicalDepartureDelay: null,
+    levelArrival: null,
+    levelDeparture: null,
     pickupType: 'SCHEDULED',
     dropoffType: 'SCHEDULED',
     headsign: null,
@@ -327,7 +350,10 @@ test('departures POSTs to /routing/v1/departures, maps stoptimes, keeps rows hea
             realtimeDeparture: 90,
             realtime: true,
             realtimeState: 'UPDATED',
-            typicalDelay: 45,
+            typicalArrivalDelay: 45,
+            typicalDepartureDelay: -20,
+            levelArrival: 100,
+            levelDeparture: 70,
             stopPosition: 7,
             pickupType: 'COORDINATE_WITH_DRIVER',
             dropoffType: 'NONE',
@@ -377,7 +403,10 @@ test('departures POSTs to /routing/v1/departures, maps stoptimes, keeps rows hea
   assert.equal(d.stopGtfsId, '1:U1Z2');
   assert.equal(d.platformCode, '2');
   assert.equal(d.wheelchairAccessible, 'POSSIBLE');
-  assert.equal(d.typicalDelaySeconds, 45);
+  assert.equal(d.typicalArrivalDelaySeconds, 45);
+  assert.equal(d.typicalDepartureDelaySeconds, -20);
+  assert.equal(d.levelArrivalEpochMs, 1_100_000);
+  assert.equal(d.levelDepartureEpochMs, 1_070_000);
   assert.equal(d.stopPosition, 7);
   assert.equal(d.pickupType, 'COORDINATE_WITH_DRIVER');
   assert.equal(d.dropoffType, 'NONE');
@@ -390,7 +419,10 @@ test('departures POSTs to /routing/v1/departures, maps stoptimes, keeps rows hea
   assert.equal(bare.stopGtfsId, '1:U1Z1');
   assert.equal(bare.platformCode, null);
   assert.equal(bare.wheelchairAccessible, null);
-  assert.equal(bare.typicalDelaySeconds, null);
+  assert.equal(bare.typicalArrivalDelaySeconds, null);
+  assert.equal(bare.typicalDepartureDelaySeconds, null);
+  assert.equal(bare.levelArrivalEpochMs, null);
+  assert.equal(bare.levelDepartureEpochMs, null);
   assert.equal(bare.stopPosition, null);
   assert.equal(bare.pickupType, 'SCHEDULED');
   assert.equal(bare.dropoffType, 'SCHEDULED');
@@ -426,7 +458,10 @@ test('trip POSTs to /routing/v1/trip and maps stops, geometry and enums', async 
             realtimeDeparture: 65,
             realtime: false,
             realtimeState: 'SCHEDULED',
-            typicalDelay: 30,
+            typicalArrivalDelay: 30,
+            typicalDepartureDelay: -15,
+            levelArrival: 90,
+            levelDeparture: 50,
             stopPosition: 3,
             geometryIndex: 0,
             pickupType: 'SCHEDULED',
@@ -441,7 +476,10 @@ test('trip POSTs to /routing/v1/trip and maps stops, geometry and enums', async 
             realtimeDeparture: 150,
             realtime: true,
             realtimeState: 'UPDATED',
-            typicalDelay: null,
+            typicalArrivalDelay: null,
+            typicalDepartureDelay: null,
+            levelArrival: null,
+            levelDeparture: null,
             stopPosition: 5,
             pickupType: null,
             dropoffType: null,
@@ -472,8 +510,14 @@ test('trip POSTs to /routing/v1/trip and maps stops, geometry and enums', async 
   assert.equal(trip.stops[0].zoneId, '100');
   assert.equal(trip.stops.length, 2);
   assert.equal(trip.stops[0].name, 'Stop 1');
-  assert.equal(trip.stops[0].typicalDelaySeconds, 30);
-  assert.equal(trip.stops[1].typicalDelaySeconds, null);
+  assert.equal(trip.stops[0].typicalArrivalDelaySeconds, 30);
+  assert.equal(trip.stops[0].typicalDepartureDelaySeconds, -15);
+  assert.equal(trip.stops[0].levelArrivalEpochMs, (SERVICE_DAY_2026_07_20 + 90) * 1000);
+  assert.equal(trip.stops[0].levelDepartureEpochMs, (SERVICE_DAY_2026_07_20 + 50) * 1000);
+  assert.equal(trip.stops[1].typicalArrivalDelaySeconds, null);
+  assert.equal(trip.stops[1].typicalDepartureDelaySeconds, null);
+  assert.equal(trip.stops[1].levelArrivalEpochMs, null);
+  assert.equal(trip.stops[1].levelDepartureEpochMs, null);
   assert.deepEqual(trip.stops.map((s) => s.stopPosition), [3, 5]);
   assert.deepEqual(trip.geometry[trip.stops[0].geometryIndex ?? -1], { lat: 38.5, lon: -120.2 });
   assert.equal(trip.stops[1].geometryIndex, null);
@@ -617,9 +661,9 @@ test('estimatedDelays GETs /routing/v1/estimated-delays with the trip run and st
   const mock = mockFetch({
     json: {
       estimatedDelays: [
-        { reliability: 'VERY_SAFE', delay: 210 },
-        { reliability: 'STANDARD', delay: 40 },
-        { reliability: 'SAFE', delay: 95 },
+        { reliability: 'VERY_SAFE', arrivalDelay: 210, departureDelay: -90 },
+        { reliability: 'STANDARD', arrivalDelay: 40, departureDelay: 0 },
+        { reliability: 'SAFE', arrivalDelay: 95, departureDelay: null },
       ],
     },
   });
@@ -633,7 +677,11 @@ test('estimatedDelays GETs /routing/v1/estimated-delays with the trip run and st
   assert.equal(call.headers.get('x-spider-contract-version'), CONTRACT_VERSION);
   assert.equal(call.headers.get('x-spider-sdk'), SDK_IDENTITY);
   if (!result.isSuccess) throw new Error(result.error.code);
-  assert.deepEqual(result.data, { standardSeconds: 40, safeSeconds: 95, verySafeSeconds: 210 });
+  assert.deepEqual(result.data, {
+    standard: { arrivalDelaySeconds: 40, departureDelaySeconds: 0 },
+    safe: { arrivalDelaySeconds: 95, departureDelaySeconds: null },
+    verySafe: { arrivalDelaySeconds: 210, departureDelaySeconds: -90 },
+  });
 });
 
 test('estimatedDelays is a null success when the API has none', async () => {
@@ -647,8 +695,10 @@ test('estimatedDelays is a null success when the API has none', async () => {
 
 test('estimatedDelays fails decoding when a level is missing or the body is not the table', async () => {
   for (const json of [
-    { estimatedDelays: [{ reliability: 'STANDARD', delay: 40 }, { reliability: 'SAFE', delay: 95 }] },
-    { estimatedDelays: [{ reliability: 'STANDARD', delay: 40 }, { reliability: 'SAFE', delay: 95 }, { reliability: 'VERY_SAFE', delay: null }] },
+    { estimatedDelays: [{ reliability: 'STANDARD', arrivalDelay: 40, departureDelay: 0 }, { reliability: 'SAFE', arrivalDelay: 95, departureDelay: 0 }] },
+    { estimatedDelays: [{ reliability: 'STANDARD', arrivalDelay: 40, departureDelay: 0 }, { reliability: 'SAFE', arrivalDelay: 95, departureDelay: 0 }, { reliability: 'VERY_SAFE', arrivalDelay: null, departureDelay: 0 }] },
+    { estimatedDelays: [{ reliability: 'STANDARD', arrivalDelay: 40, departureDelay: 0 }, { reliability: 'SAFE', arrivalDelay: 95, departureDelay: 0 }, { reliability: 'VERY_SAFE', arrivalDelay: 210, departureDelay: '-PT1M' }] },
+    { estimatedDelays: [{ reliability: 'STANDARD', delay: 40 }, { reliability: 'SAFE', delay: 95 }, { reliability: 'VERY_SAFE', delay: 210 }] },
     { estimatedDelays: { STANDARD: 40 } },
     {},
   ]) {
@@ -1390,7 +1440,10 @@ test('trip maps each stop parent station, null without one', async () => {
     realtimeDeparture: 60,
     realtime: false,
     realtimeState: 'SCHEDULED',
-    typicalDelay: null,
+    typicalArrivalDelay: null,
+    typicalDepartureDelay: null,
+    levelArrival: null,
+    levelDeparture: null,
     stopPosition: 1,
     pickupType: 'SCHEDULED',
     dropoffType: 'SCHEDULED',

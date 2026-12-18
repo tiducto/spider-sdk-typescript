@@ -32,6 +32,7 @@ export type {
   ParentStation,
   StopDepartures,
   EstimatedDelays,
+  LevelDelays,
   PlanOptions,
   PlanStreamRequestOptions,
   RoutePreferences,

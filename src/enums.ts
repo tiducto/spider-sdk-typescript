@@ -75,7 +75,7 @@ export type PlaceType = 'STOP' | 'ADDRESS' | 'PLACE' | 'POI' | 'UNKNOWN';
  */
 export type TripProgressType = 'MEASURED' | 'ESTIMATED' | 'UNKNOWN';
 
-/** Delay level, for planning (`plan`) and for `typicalDelaySeconds` (`departures`, `trip`): the p50 (`STANDARD`), p70 (`SAFE`) or p90 (`VERY_SAFE`) of the trip's recorded delay. */
+/** Delay level, for planning (`plan`) and for the typical delays and level times (`departures`, `trip`): the p50 (`STANDARD`), p70 (`SAFE`) or p90 (`VERY_SAFE`) of the trip's recorded delay, its late side for arrivals and its early side for departures. */
 export type Reliability = 'STANDARD' | 'SAFE' | 'VERY_SAFE';
 
 type Known<T extends string> = Record<Exclude<T, 'UNKNOWN'>, true>;

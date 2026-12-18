@@ -583,8 +583,8 @@ test('a chunk leg carries its stops parent stations', () => {
   const stop = (parentStation: unknown) => ({ gtfsId: '1:A', wheelchairBoarding: 'POSSIBLE', platformCode: null, zoneId: null, parentStation });
   const leg = {
     mode: 'BUS',
-    start: { scheduledTime: '2026-07-15T08:00:00Z', estimated: null },
-    end: { scheduledTime: '2026-07-15T08:10:00Z', estimated: null },
+    start: { scheduledTime: '2026-07-15T08:00:00Z', estimated: null, level: null },
+    end: { scheduledTime: '2026-07-15T08:10:00Z', estimated: null, level: null },
     realtimeState: 'SCHEDULED',
     realTime: false,
     from: { name: 'A', stopPosition: 1, stop: stop({ gtfsId: '1:ST', name: 'Station' }) },
