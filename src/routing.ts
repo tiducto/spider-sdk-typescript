@@ -104,6 +104,8 @@ export interface Leg {
   readonly typicalArrivalDelaySeconds: number | null;
   /** Typical departure delay in seconds at the boarding stop at the requested `reliability`, never above 0 (early); null as for {@link typicalArrivalDelaySeconds}. */
   readonly typicalDepartureDelaySeconds: number | null;
+  /** Typical arrival delay in seconds at the boarding stop at the requested `reliability`, never below 0; the same history as {@link typicalArrivalDelaySeconds}, taken at this leg's start, and it moves none of the leg's times. Null as for {@link typicalArrivalDelaySeconds}. */
+  readonly typicalStartArrivalDelaySeconds: number | null;
   readonly isRealtime: boolean;
   /** The realtime state of the leg's trip; `SCHEDULED` on a walk leg. */
   readonly realtimeState: RealtimeState;
@@ -1165,6 +1167,7 @@ function mapLeg(leg: LegWire): Leg {
     endLevelDelaySeconds: durationSecondsFromWire(endLevel?.delay),
     typicalArrivalDelaySeconds: leg.typicalArrivalDelay ?? null,
     typicalDepartureDelaySeconds: leg.typicalDepartureDelay ?? null,
+    typicalStartArrivalDelaySeconds: leg.typicalStartArrivalDelay ?? null,
     isRealtime: leg.realTime,
     realtimeState: realtimeStateFromWire(leg.realtimeState),
     serviceDate: leg.serviceDate ?? null,

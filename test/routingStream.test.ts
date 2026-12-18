@@ -34,6 +34,7 @@ test('chunk maps itineraries with realtime delays', () => {
             start: { scheduledTime: '2026-07-15T08:00:00Z', estimated: { time: '2026-07-15T08:01:00Z', delay: 'PT60S' } },
             end: { scheduledTime: '2026-07-15T08:30:00Z', estimated: { time: '2026-07-15T08:32:00Z', delay: 'PT120S' } },
             typicalArrivalDelay: 75,
+            typicalStartArrivalDelay: 25,
             realtimeState: 'UPDATED',
             realTime: true,
             serviceDate: '2026-07-15',
@@ -72,6 +73,7 @@ test('chunk maps itineraries with realtime delays', () => {
   assert.equal(leg.realtimeState, 'UPDATED');
   assert.equal(leg.serviceDate, '2026-07-15');
   assert.equal(leg.typicalArrivalDelaySeconds, 75);
+  assert.equal(leg.typicalStartArrivalDelaySeconds, 25);
   assert.equal(leg.interlineWithPreviousLeg, true);
   assert.equal(leg.pickupType, 'SCHEDULED');
   assert.equal(leg.dropoffType, 'COORDINATE_WITH_DRIVER');
@@ -83,6 +85,51 @@ test('chunk maps itineraries with realtime delays', () => {
   assert.equal(leg.routeGtfsId, '1:L12');
   assert.equal(leg.routeColor, null);
   assert.equal(leg.routeTextColor, null);
+});
+
+test('chunk maps a null typicalStartArrivalDelay to null', () => {
+  const data = JSON.stringify({
+    frontier: 600,
+    found: 1,
+    finalized: 1,
+    results: [
+      {
+        numberOfTransfers: 0,
+        start: '2026-07-15T08:00:00Z',
+        end: '2026-07-15T08:10:00Z',
+        duration: 600,
+        waitingTime: 0,
+        legs: [
+          {
+            mode: 'BUS',
+            start: { scheduledTime: '2026-07-15T08:00:00Z', estimated: null },
+            end: { scheduledTime: '2026-07-15T08:10:00Z', estimated: null },
+            typicalArrivalDelay: null,
+            typicalStartArrivalDelay: null,
+            realtimeState: 'SCHEDULED',
+            realTime: false,
+            serviceDate: '2026-07-15',
+            from: { name: 'A', stop: { gtfsId: '1:A', wheelchairBoarding: 'NO_INFORMATION', platformCode: null, zoneId: null } },
+            to: { name: 'B', stop: { gtfsId: '1:B', wheelchairBoarding: 'NO_INFORMATION', platformCode: null, zoneId: null } },
+            route: { gtfsId: '1:L12', shortName: '12', longName: null, color: null, textColor: null },
+            headsign: null,
+            distance: 2000,
+            duration: 600,
+            trip: { gtfsId: '1:T', bikesAllowed: 'NO_INFORMATION' },
+            pickupType: 'SCHEDULED',
+            dropoffType: 'SCHEDULED',
+            interlineWithPreviousLeg: false,
+            legGeometry: { points: '_izlhA~rlgdF' },
+          },
+        ],
+      },
+    ],
+  });
+
+  const event = parsePlanStreamRecord('chunk', data);
+  assert.equal(event?.type, 'result');
+  if (event?.type !== 'result') return;
+  assert.equal(event.itineraries[0].legs[0].typicalStartArrivalDelaySeconds, null);
 });
 
 // The `pageInfo` frame is the terminal `done` event — it carries the continuation RoutePageInfo.
