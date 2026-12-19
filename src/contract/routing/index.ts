@@ -58,6 +58,7 @@ export type { TransitModeCostInput } from './TransitModeCostInput.ts';
 export type { TransitModePreferenceCostInput } from './TransitModePreferenceCostInput.ts';
 export type { TransitPreferencesInput } from './TransitPreferencesInput.ts';
 export type { Trip } from './Trip.ts';
+export type { TripContinuation } from './TripContinuation.ts';
 export type { TripGeometry } from './TripGeometry.ts';
 export type { TripRequest } from './TripRequest.ts';
 export type { TripResponse } from './TripResponse.ts';

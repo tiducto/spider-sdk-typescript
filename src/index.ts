@@ -29,6 +29,7 @@ export type {
   TripDetails,
   TripStop,
   TripVehicle,
+  TripContinuation,
   ParentStation,
   StopDepartures,
   EstimatedDelays,

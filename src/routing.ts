@@ -44,6 +44,7 @@ import type {
   TripResponse,
   TripTimetable,
   TripVehicle as TripVehicleWire,
+  TripContinuation as TripContinuationWire,
 } from './contract/routing/index.ts';
 
 export interface LatLon {
@@ -137,6 +138,7 @@ export interface Leg {
   readonly routeTextColor: string | null;
   /** Null on a walk leg and when the feed has none. */
   readonly headsign: string | null;
+  /** Metres. On a leg with {@link interlineWithPreviousLeg}, it includes the path the vehicle drives from where the previous leg's {@link geometry} ended to this leg's first stop. */
   readonly distanceMeters: number;
   readonly durationSeconds: number;
   readonly tripGtfsId: string | null;
@@ -151,6 +153,7 @@ export interface Leg {
   readonly accessibilityScore: number | null;
   readonly fromWheelchair: WheelchairBoarding | null;
   readonly toWheelchair: WheelchairBoarding | null;
+  /** The leg's path. On a leg with {@link interlineWithPreviousLeg}, it starts where the previous leg's ended: the path the vehicle drives from the previous trip's last stop to this trip's first (the trip's {@link TripDetails.continuesAs} `handOffGeometry`) comes first, and {@link distanceMeters} includes it. */
   readonly geometry: readonly LatLon[];
   /** The vehicle running the leg's trip run; null on a walk leg and until a vehicle is matched to the run. */
   readonly vehicle: TripVehicle | null;
@@ -335,9 +338,55 @@ export interface TripDetails {
   readonly bikesAllowed: BikesAllowed | null;
   readonly wheelchairAccessible: WheelchairBoarding | null;
   readonly stops: readonly TripStop[];
+  /** The trip's path, from its first stop to its last; empty when the feed has no shapes. It never includes the path the vehicle drives to or from another trip ({@link TripContinuation.handOffGeometry}). */
   readonly geometry: readonly LatLon[];
   /** The vehicle running this trip run; null until a vehicle is matched to the run. */
   readonly vehicle: TripVehicle | null;
+  /**
+   * The trip the same vehicle runs next, on which a rider stays on board: a plan that rides this trip to its last stop
+   * and on carries on with it in a leg with `interlineWithPreviousLeg`. It is the next trip of this trip's block on the
+   * same service day that starts at this trip's last stop or close by, no earlier than this trip arrives there, or the
+   * trip the feed names as a stay-seated transfer. Realtime is merged in. Null for the last trip of a block, when the
+   * next trip starts elsewhere or too early, for a frequency-based trip, when this trip or the next is canceled, and on
+   * a date this trip does not run.
+   */
+  readonly continuesAs: TripContinuation | null;
+  /**
+   * The trip the same vehicle runs right before this one, on which a rider stays on board into this trip: the trip
+   * whose {@link continuesAs} is this one. Realtime is merged in. Null for the first trip of a block, when this trip
+   * starts elsewhere than where the previous one ends or before it arrives there, for a frequency-based trip, when this
+   * trip or the previous one is canceled, and on a date this trip does not run.
+   */
+  readonly continuesFrom: TripContinuation | null;
+}
+
+/**
+ * A trip the same vehicle runs right after or right before a {@link TripDetails}, on which a rider stays on board.
+ * {@link SpiderRouting.trip} answers its stops and times when called with its {@link gtfsId} and {@link serviceDate}.
+ */
+export interface TripContinuation {
+  readonly gtfsId: string;
+  /** Its GTFS service date (ISO `YYYY-MM-DD`): the value to call {@link SpiderRouting.trip} with. A vehicle's day can run past midnight, so it can differ from the answered trip's `serviceDate`. */
+  readonly serviceDate: string;
+  readonly routeGtfsId: string;
+  readonly routeShortName: string | null;
+  readonly routeLongName: string | null;
+  /** Route colour as the feed gives it: GTFS hex without `#`, e.g. `FF0000`. */
+  readonly routeColor: string | null;
+  /** Route text colour as the feed gives it: GTFS hex without `#`, e.g. `FFFFFF`. */
+  readonly routeTextColor: string | null;
+  readonly mode: TransitMode;
+  /** Null when the feed has none. */
+  readonly headsign: string | null;
+  /**
+   * The path the vehicle drives between the two trips. On `continuesAs`, from where the answered trip's geometry ends,
+   * at its last stop, to where the next trip's starts, at its first stop; on `continuesFrom`, from where the previous
+   * trip's ends to where the answered trip's starts: the same path seen from the other trip. Neither trip's geometry
+   * includes it, so no `geometryIndex` moves: a rider who gets off at the last stop, or on at the first, never rides it.
+   * A plan's leg with `interlineWithPreviousLeg` starts with it. Empty when the two lines meet at one place, and when
+   * the path is not known.
+   */
+  readonly handOffGeometry: readonly LatLon[];
 }
 
 /**
@@ -1307,6 +1356,24 @@ function mapTrip(trip: TripTimetable, serviceDate: string): TripDetails {
     stops,
     geometry: geometry != null ? decodePolyline(geometry.points) : [],
     vehicle: mapTripVehicle(trip.vehicle),
+    continuesAs: mapTripContinuation(trip.continuesAs),
+    continuesFrom: mapTripContinuation(trip.continuesFrom),
+  };
+}
+
+function mapTripContinuation(c: TripContinuationWire | null | undefined): TripContinuation | null {
+  if (c == null) return null;
+  return {
+    gtfsId: c.trip.gtfsId,
+    serviceDate: c.serviceDate,
+    routeGtfsId: c.route.gtfsId,
+    routeShortName: c.route.shortName ?? null,
+    routeLongName: c.route.longName ?? null,
+    routeColor: c.route.color ?? null,
+    routeTextColor: c.route.textColor ?? null,
+    mode: transitModeFromWire(c.route.mode),
+    headsign: c.tripHeadsign ?? null,
+    handOffGeometry: c.handOffGeometry != null ? decodePolyline(c.handOffGeometry.points) : [],
   };
 }
 
