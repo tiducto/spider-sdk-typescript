@@ -591,6 +591,75 @@ test('departures and trip map their vehicle as TripVehicle, and a null vehicle a
   assert.equal(bare.data?.vehicle, null);
 });
 
+const WIRE_CONTINUATION = {
+  trip: { gtfsId: '1:t2', bikesAllowed: 'ALLOWED' },
+  serviceDate: '2026-07-21',
+  route: { gtfsId: '1:L65', shortName: '65', longName: 'Line 65', mode: 'TRAM', color: '2C82C8', textColor: 'FFFFFF' },
+  tripHeadsign: 'Záhřebská',
+  handOffGeometry: { points: '_izlhA~rlgdF', length: 1 },
+};
+
+test('trip maps continuesAs and continuesFrom as TripContinuation, a null handOffGeometry as empty', async () => {
+  const mock = mockFetch({
+    json: {
+      trip: {
+        ...TRIP_WITHOUT_STOPS.trip,
+        vehicle: null,
+        continuesAs: WIRE_CONTINUATION,
+        continuesFrom: {
+          ...WIRE_CONTINUATION,
+          trip: { gtfsId: '1:t0', bikesAllowed: 'NO_INFORMATION' },
+          serviceDate: '2026-07-20',
+          route: { gtfsId: '1:L5', shortName: null, longName: null, mode: 'BUS', color: null, textColor: null },
+          tripHeadsign: null,
+          handOffGeometry: null,
+        },
+      },
+    },
+  });
+  const trip = await new SpiderClient('https://x', 'k', { fetch: mock.fetch }).routing.trip('1:t1', '2026-07-20');
+  if (!trip.isSuccess) throw new Error(trip.error.code);
+  assert.deepEqual(trip.data.continuesAs, {
+    gtfsId: '1:t2',
+    serviceDate: '2026-07-21',
+    routeGtfsId: '1:L65',
+    routeShortName: '65',
+    routeLongName: 'Line 65',
+    routeColor: '2C82C8',
+    routeTextColor: 'FFFFFF',
+    mode: 'TRAM',
+    headsign: 'Záhřebská',
+    handOffGeometry: [{ lat: 38.5, lon: -120.2 }],
+  });
+  assert.deepEqual(trip.data.continuesFrom, {
+    gtfsId: '1:t0',
+    serviceDate: '2026-07-20',
+    routeGtfsId: '1:L5',
+    routeShortName: null,
+    routeLongName: null,
+    routeColor: null,
+    routeTextColor: null,
+    mode: 'BUS',
+    headsign: null,
+    handOffGeometry: [],
+  });
+  assert.deepEqual(trip.data.geometry, []);
+});
+
+test('trip maps null and absent continuations as null', async () => {
+  const nulls = mockFetch({ json: { trip: { ...TRIP_WITHOUT_STOPS.trip, continuesAs: null, continuesFrom: null } } });
+  const withNulls = await new SpiderClient('https://x', 'k', { fetch: nulls.fetch }).routing.trip('1:t1', '2026-07-20');
+  if (!withNulls.isSuccess) throw new Error(withNulls.error.code);
+  assert.equal(withNulls.data.continuesAs, null);
+  assert.equal(withNulls.data.continuesFrom, null);
+
+  const absent = mockFetch({ json: TRIP_WITHOUT_STOPS });
+  const withoutFields = await new SpiderClient('https://x', 'k', { fetch: absent.fetch }).routing.trip('1:t1', '2026-07-20');
+  if (!withoutFields.isSuccess) throw new Error(withoutFields.error.code);
+  assert.equal(withoutFields.data.continuesAs, null);
+  assert.equal(withoutFields.data.continuesFrom, null);
+});
+
 test('trip sends reliability only when set', async () => {
   const mock = mockFetch({ json: TRIP_WITHOUT_STOPS });
   const client = new SpiderClient('https://x', 'k', { fetch: mock.fetch });
