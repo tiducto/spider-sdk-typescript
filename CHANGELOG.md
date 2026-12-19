@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.17.0
+
+Targets Spider API contract 1.17.
+
+### Added
+
+- **`levelDelays`** on the realtime `StopTimeUpdate` (`tripUpdates`, `delays`): the stop's arrival and departure at
+  each reliability level as a **`StopLevelDelays`** `{ standard, safe, verySafe }` of **`StopLevelDelay`**
+  `{ arrivalDelay, departureDelay }`, seconds from the schedule, positive when late. Polling it keeps a routing
+  response's level times (`levelArrivalEpochMs`, `levelDepartureEpochMs`, a leg's `startLevel` and `endLevel`)
+  current. Present on the stops ahead of a run Spider predicts from vehicle positions, null on the others; a side
+  without a level prediction is null.
+
 ## 1.16.0
 
 Targets Spider API contract 1.16.
