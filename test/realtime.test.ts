@@ -549,3 +549,56 @@ test('pollTripUpdates polls tripUpdates and pollVehicleForTrip passes its startT
   assert.equal(new URL(mock.calls[0].url).pathname, '/realtime/v1/trip-updates');
   assert.equal(mock.calls[1].url, 'https://x/realtime/v1/vehicles/by-trip/1%3AF1?serviceDate=2026-07-19&startTime=08%3A10%3A00');
 });
+
+test('stop-time updates map their reliability levels by name', async () => {
+  const mock = mockFetch({
+    json: {
+      serviceDate: '2026-07-19',
+      tripUpdates: [
+        {
+          tripId: '1:T1',
+          stopTimeUpdates: [
+            {
+              stopId: '1:A',
+              arrivalDelay: 120,
+              departureDelay: 150,
+              levelDelays: [
+                { reliability: 'STANDARD', arrivalDelay: 120, departureDelay: 150 },
+                { reliability: 'SAFE', arrivalDelay: 170, departureDelay: 100 },
+                { reliability: 'VERY_SAFE', arrivalDelay: 260, departureDelay: 30 },
+              ],
+            },
+            {
+              stopId: '1:B',
+              levelDelays: [
+                { reliability: 'VERY_SAFE', arrivalDelay: 300 },
+                { reliability: 'UNKNOWN_LEVEL', arrivalDelay: 1, departureDelay: 1 },
+                { reliability: 'STANDARD', departureDelay: 40 },
+              ],
+            },
+            { stopId: '1:C', arrivalDelay: 60 },
+            { stopId: '1:D', levelDelays: [] },
+          ],
+        },
+      ],
+      missing: [],
+    },
+  });
+  const client = new SpiderClient('https://x', 'k', { fetch: mock.fetch });
+  const result = await client.realtime.tripUpdates('2026-07-19', ['1:T1']);
+  if (!result.isSuccess) throw new Error(result.error.code);
+
+  const [full, partial, absent, empty] = result.data.tripUpdates[0].stopTimeUpdates;
+  assert.deepEqual(full.levelDelays, {
+    standard: { arrivalDelay: 120, departureDelay: 150 },
+    safe: { arrivalDelay: 170, departureDelay: 100 },
+    verySafe: { arrivalDelay: 260, departureDelay: 30 },
+  });
+  assert.deepEqual(partial.levelDelays, {
+    standard: { arrivalDelay: null, departureDelay: 40 },
+    safe: { arrivalDelay: null, departureDelay: null },
+    verySafe: { arrivalDelay: 300, departureDelay: null },
+  });
+  assert.equal(absent.levelDelays, null);
+  assert.equal(empty.levelDelays, null);
+});

@@ -63,6 +63,25 @@ export interface StopTimeUpdate {
   readonly arrivalDelay: number | null;
   readonly departureDelay: number | null;
   readonly scheduleRelationship: string | null;
+  /** The stop's arrival and departure at each reliability level; null when the stop has no level prediction. */
+  readonly levelDelays: StopLevelDelays | null;
+}
+
+/**
+ * A stop's arrival and departure at each reliability level, as seconds from the schedule. They keep a routing
+ * response's level times (`levelArrivalEpochMs`, `levelDepartureEpochMs`, a leg's `startLevel` and `endLevel`) current.
+ * Present on the stops ahead of a run Spider predicts from vehicle positions.
+ */
+export interface StopLevelDelays {
+  readonly standard: StopLevelDelay;
+  readonly safe: StopLevelDelay;
+  readonly verySafe: StopLevelDelay;
+}
+
+/** One reliability level of {@link StopLevelDelays}: seconds from the schedule, positive when late; null when that side has no level prediction. */
+export interface StopLevelDelay {
+  readonly arrivalDelay: number | null;
+  readonly departureDelay: number | null;
 }
 
 /** A trip's live delay. `tripId` and `routeId` are feed-prefixed (`<feedId>:<id>`). */
@@ -490,7 +509,17 @@ function mapStopTimeUpdate(s: StopTimeUpdateDtoWire): StopTimeUpdate {
     arrivalDelay: s.arrivalDelay ?? null,
     departureDelay: s.departureDelay ?? null,
     scheduleRelationship: s.scheduleRelationship ?? null,
+    levelDelays: mapLevelDelays(s.levelDelays),
   };
+}
+
+function mapLevelDelays(levels: LevelDelayDtoWire[] | undefined): StopLevelDelays | null {
+  if (!levels || levels.length === 0) return null;
+  const level = (reliability: string): StopLevelDelay => {
+    const l = levels.find((x) => x.reliability === reliability);
+    return { arrivalDelay: l?.arrivalDelay ?? null, departureDelay: l?.departureDelay ?? null };
+  };
+  return { standard: level('STANDARD'), safe: level('SAFE'), verySafe: level('VERY_SAFE') };
 }
 
 function mapAlert(a: AlertDtoWire): ServiceAlert {
@@ -565,6 +594,13 @@ interface StopTimeUpdateDtoWire {
   arrivalDelay?: number;
   departureDelay?: number;
   scheduleRelationship?: string;
+  levelDelays?: LevelDelayDtoWire[];
+}
+
+interface LevelDelayDtoWire {
+  reliability: string;
+  arrivalDelay?: number;
+  departureDelay?: number;
 }
 
 interface DelaysResponseWire extends FreshnessWire {
